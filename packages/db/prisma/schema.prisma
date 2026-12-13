@@ -19,6 +19,12 @@ enum AuditActorType {
   SHOPIFY
 }
 
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PENDING
+}
+
 model User {
   id          String           @id @default(uuid()) @db.Uuid
   email       String?          @unique
@@ -50,6 +56,9 @@ model Shop {
   products          ShopifyProduct[]
   orders            ShopifyOrder[]
   customers         ShopifyCustomer[]
+  subscription      Subscription?
+  usageRecords      UsageRecord[]
+  productCosts      ProductCost[]
 
   @@index([uninstalledAt])
 }
@@ -146,6 +155,7 @@ model ShopifyVariant {
   updatedAt   DateTime @updatedAt
   product     ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
   snapshots   InventorySnapshot[]
+  cost        ProductCost?
   @@unique([shopId, shopifyId])
   @@index([shopId, sku])
 }
@@ -189,4 +199,49 @@ model InventorySnapshot {
   capturedAt  DateTime @default(now())
   variant     ShopifyVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   @@index([shopId, variantId, capturedAt])
+}
+
+model Subscription {
+  id                    String             @id @default(uuid()) @db.Uuid
+  shopId                String             @unique @db.Uuid
+  planId                String             @default("FREE")
+  status                SubscriptionStatus @default(ACTIVE)
+  shopifySubscriptionId String?
+  isTest                Boolean            @default(true)
+  activatedAt           DateTime           @default(now())
+  cancelledAt           DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  shop                  Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([planId, status])
+}
+
+model UsageRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  shopId    String   @db.Uuid
+  metric    String
+  periodKey String
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, metric, periodKey])
+  @@index([shopId, periodKey])
+}
+
+model ProductCost {
+  id                String         @id @default(uuid()) @db.Uuid
+  shopId            String         @db.Uuid
+  variantId         String         @unique @db.Uuid
+  cogs              Decimal        @db.Decimal(19, 4)
+  shippingCost      Decimal?       @db.Decimal(19, 4)
+  paymentFeePercent Decimal?       @db.Decimal(5, 2)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  shop              Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variant           ShopifyVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, variantId])
 }

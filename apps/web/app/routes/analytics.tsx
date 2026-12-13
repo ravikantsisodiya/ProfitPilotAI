@@ -25,7 +25,7 @@ import { requireTenant } from "../tenant.server.js";
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const tenant = await requireTenant(request);
-  const [orderSummary, products] = await Promise.all([
+  const [orderSummary, products, productCosts] = await Promise.all([
     prisma.shopifyOrder.aggregate({
       where: tenantWhere(tenant),
       _sum: { totalPrice: true },
@@ -33,10 +33,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     }),
     prisma.shopifyProduct.findMany({
       where: tenantWhere(tenant),
-      include: { variants: { take: 1 } },
+      include: { variants: { take: 1, include: { cost: true } } },
       take: 25,
       orderBy: { updatedAt: "desc" },
     }),
+    prisma.productCost.count({ where: tenantWhere(tenant) }),
   ]);
 
   const totalRevenue = Number(orderSummary._sum.totalPrice?.toString() ?? "0");
@@ -44,11 +45,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
   return {
     orderCount: orderSummary._count,
+    configuredCostsCount: productCosts,
     storeProfit,
     sampleProducts: products.map((product) => ({
       id: product.id,
       title: product.title,
       price: Number(product.variants[0]?.price.toString() ?? "0"),
+      cogs: product.variants[0]?.cost ? Number(product.variants[0].cost.cogs.toString()) : null,
     })),
   };
 }
@@ -57,7 +60,11 @@ export default function AnalyticsPage() {
   const data = useLoaderData<typeof loader>();
 
   const [revenue, setRevenue] = useState(String(data.storeProfit.netRevenue || 1000));
-  const [cogs, setCogs] = useState("400");
+  const [cogs, setCogs] = useState(
+    data.sampleProducts[0]?.cogs !== null && data.sampleProducts[0]?.cogs !== undefined
+      ? String(data.sampleProducts[0].cogs)
+      : "400",
+  );
   const [discounts, setDiscounts] = useState("50");
   const [refunds, setRefunds] = useState("0");
   const [shippingCost, setShippingCost] = useState("60");
@@ -77,7 +84,11 @@ export default function AnalyticsPage() {
       ? data.sampleProducts[0].price
       : 100;
   const [currentPrice, setCurrentPrice] = useState(String(defaultPrice));
-  const [unitCost, setUnitCost] = useState("50");
+  const [unitCost, setUnitCost] = useState(
+    data.sampleProducts[0]?.cogs !== null && data.sampleProducts[0]?.cogs !== undefined
+      ? String(data.sampleProducts[0].cogs)
+      : "50",
+  );
   const [marketPricesText, setMarketPricesText] = useState("85, 90, 95");
   const [minMargin, setMinMargin] = useState("20");
   const [inventoryCount, setInventoryCount] = useState("10");
@@ -132,7 +143,8 @@ export default function AnalyticsPage() {
           <Card>
             <BlockStack gap="200">
               <Text as="h2" variant="headingMd">
-                Synced Store Accounting Snapshot ({data.orderCount} orders)
+                Synced Store Accounting Snapshot ({data.orderCount} orders,{" "}
+                {data.configuredCostsCount} variant costs configured)
               </Text>
               <InlineGrid columns={{ xs: 1, sm: 3 }} gap="300">
                 <BlockStack gap="100">

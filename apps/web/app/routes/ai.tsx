@@ -17,6 +17,7 @@ import {
   authorizeTool,
   transitionAction,
 } from "@profitpilot/ai";
+import { BILLING_PLANS, mayUseAi, type PlanId } from "@profitpilot/config";
 import { createTenantRepositories } from "@profitpilot/db";
 import { useState } from "react";
 import {
@@ -49,8 +50,21 @@ const STATUSES: ActionStatus[] = [
 export async function loader({ request }: LoaderFunctionArgs) {
   const tenant = await requireTenant(request);
   const repos = createTenantRepositories(prisma, tenant);
-  const logs = await repos.audit.list(25);
+  const [logs, subscription, usedRequests] = await Promise.all([
+    repos.audit.list(25),
+    repos.subscription.get(),
+    repos.usage.getAiRequests(),
+  ]);
+
+  const planId = (
+    Object.keys(BILLING_PLANS).includes(subscription.planId) ? subscription.planId : "FREE"
+  ) as PlanId;
+  const limit = BILLING_PLANS[planId].aiRequests;
+
   return {
+    planId,
+    usedRequests,
+    limit: Number.isFinite(limit) ? limit : null,
     auditLogs: logs.map((entry) => ({
       id: entry.id,
       action: entry.action,
@@ -63,21 +77,38 @@ export async function loader({ request }: LoaderFunctionArgs) {
 
 export async function action({ request }: ActionFunctionArgs) {
   const tenant = await requireTenant(request);
+  const repos = createTenantRepositories(prisma, tenant);
+  const [subscription, usedRequests] = await Promise.all([
+    repos.subscription.get(),
+    repos.usage.getAiRequests(),
+  ]);
+  const planId = (
+    Object.keys(BILLING_PLANS).includes(subscription.planId) ? subscription.planId : "FREE"
+  ) as PlanId;
+
+  if (!mayUseAi(planId, usedRequests)) {
+    return {
+      quotaExceeded: true as const,
+      allowed: false,
+      reason: `Monthly AI quota reached for ${planId} plan. Upgrade in Plans & Billing.`,
+    };
+  }
+
   const formData = await request.formData();
   const tool = String(formData.get("tool") ?? "get_store_metrics") as AssistantTool;
   const approvedActionId = String(formData.get("approvedActionId") ?? "").trim() || undefined;
   const decision = authorizeTool(tool, approvedActionId);
 
-  const repos = createTenantRepositories(prisma, tenant);
+  await repos.usage.incrementAiRequests(1);
   await repos.audit.create({
     actorType: "USER",
     action: `AI_TOOL_CHECK:${tool}:${decision.allowed ? "ALLOWED" : "BLOCKED"}`,
     resourceType: "assistant_tool",
     resourceId: approvedActionId ?? null,
-    metadata: { allowed: decision.allowed, reason: decision.reason },
+    metadata: { allowed: decision.allowed, reason: decision.reason, planId },
   });
 
-  return decision;
+  return { quotaExceeded: false as const, ...decision };
 }
 
 export default function AiAssistantPage() {
@@ -118,6 +149,21 @@ export default function AiAssistantPage() {
   return (
     <Page title="AI Assistant & Guardrails">
       <Layout>
+        <Layout.Section>
+          <Card>
+            <InlineStack align="space-between" blockAlign="center">
+              <Text as="p" variant="bodyMd">
+                Active Plan: <strong>{data.planId}</strong> (AI quota used:{" "}
+                {data.limit === null
+                  ? `${data.usedRequests} / Unlimited`
+                  : `${data.usedRequests} / ${data.limit}`}
+                )
+              </Text>
+              <Button url="/plans">Change plan</Button>
+            </InlineStack>
+          </Card>
+        </Layout.Section>
+
         <Layout.Section>
           <Card>
             <BlockStack gap="300">
