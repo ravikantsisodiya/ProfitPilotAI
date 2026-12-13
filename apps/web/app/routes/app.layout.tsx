@@ -14,7 +14,9 @@ import { authenticate } from "../shopify.server.js";
 
 const NAV_ITEMS = [
   { to: "/", label: "Home" },
+  { to: "/alerts", label: "Alerts" },
   { to: "/products", label: "Products" },
+  { to: "/orders", label: "Orders" },
   { to: "/analytics", label: "Profit & Pricing" },
   { to: "/ai", label: "AI Assistant" },
   { to: "/plans", label: "Plans" },
@@ -35,7 +37,9 @@ export default function EmbeddedAppLayout() {
         <a href="/" rel="home">
           Home
         </a>
+        <a href="/alerts">Alerts</a>
         <a href="/products">Products</a>
+        <a href="/orders">Orders</a>
         <a href="/analytics">Profit &amp; Pricing</a>
         <a href="/ai">AI Assistant</a>
         <a href="/plans">Plans</a>

@@ -59,6 +59,7 @@ model Shop {
   subscription      Subscription?
   usageRecords      UsageRecord[]
   productCosts      ProductCost[]
+  orderLineItems    ShopifyOrderLineItem[]
 
   @@index([uninstalledAt])
 }
@@ -138,6 +139,7 @@ model ShopifyProduct {
   updatedAt   DateTime @updatedAt
   shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   variants    ShopifyVariant[]
+  orderLineItems ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, status])
 }
@@ -156,6 +158,7 @@ model ShopifyVariant {
   product     ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
   snapshots   InventorySnapshot[]
   cost        ProductCost?
+  orderLineItems ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, sku])
 }
@@ -175,19 +178,46 @@ model ShopifyCustomer {
 }
 
 model ShopifyOrder {
-  id          String   @id @default(uuid()) @db.Uuid
-  shopId      String   @db.Uuid
-  shopifyId   String
-  customerId  String?  @db.Uuid
-  currencyCode String
-  totalPrice  Decimal  @db.Decimal(19, 4)
-  processedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer    ShopifyCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  id                String                 @id @default(uuid()) @db.Uuid
+  shopId            String                 @db.Uuid
+  shopifyId         String
+  orderName         String?
+  financialStatus   String?
+  fulfillmentStatus String?
+  customerId        String?                @db.Uuid
+  currencyCode      String
+  totalPrice        Decimal                @db.Decimal(19, 4)
+  processedAt       DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  shop              Shop                   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer          ShopifyCustomer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lineItems         ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, processedAt])
+}
+
+model ShopifyOrderLineItem {
+  id               String          @id @default(uuid()) @db.Uuid
+  shopId           String          @db.Uuid
+  orderId          String          @db.Uuid
+  productId        String?         @db.Uuid
+  variantId        String?         @db.Uuid
+  shopifyProductId String?
+  shopifyVariantId String?
+  title            String
+  sku              String?
+  quantity         Int
+  unitPrice        Decimal         @db.Decimal(19, 4)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order            ShopifyOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          ShopifyProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant          ShopifyVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, orderId])
+  @@index([shopId, productId])
 }
 
 model InventorySnapshot {

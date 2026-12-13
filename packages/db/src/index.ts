@@ -275,6 +275,49 @@ export function createTenantRepositories(prisma: PrismaClient, tenant: TenantCon
           },
         });
       },
+      async upsertMany(
+        items: Array<{
+          variantId: string;
+          cogs: string;
+          shippingCost?: string | null;
+          paymentFeePercent?: string | null;
+        }>,
+      ) {
+        if (items.length === 0) return [];
+        const uniqueIds = Array.from(new Set(items.map((item) => item.variantId)));
+        const ownedVariants = await prisma.shopifyVariant.findMany({
+          where: { id: { in: uniqueIds }, ...tenantWhere(tenant) },
+          select: { id: true },
+        });
+        const ownedSet = new Set(ownedVariants.map((variant) => variant.id));
+        if (ownedSet.size !== uniqueIds.length) {
+          throw new Error("One or more variants do not belong to the authenticated shop");
+        }
+        return prisma.$transaction(
+          items.map((item) =>
+            prisma.productCost.upsert({
+              where: {
+                shopId_variantId: {
+                  shopId: tenant.shopId,
+                  variantId: item.variantId,
+                },
+              },
+              create: {
+                shopId: tenant.shopId,
+                variantId: item.variantId,
+                cogs: item.cogs,
+                shippingCost: item.shippingCost ?? null,
+                paymentFeePercent: item.paymentFeePercent ?? null,
+              },
+              update: {
+                cogs: item.cogs,
+                shippingCost: item.shippingCost ?? null,
+                paymentFeePercent: item.paymentFeePercent ?? null,
+              },
+            }),
+          ),
+        );
+      },
     },
   };
 }
