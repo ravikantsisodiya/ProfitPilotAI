@@ -1,0 +1,29 @@
+name = "ProfitPilot AI"
+client_id = "2b73910f79811c353dd5591bed5183bb"
+application_url = "https://localhost:60668/"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+dev_store_url = "test-mzvqrg7b.myshopify.com"
+
+[access_scopes]
+scopes = "read_products,read_inventory,read_orders"
+
+[auth]
+redirect_urls = [
+  "https://localhost:60668/auth/callback",
+  "https://localhost:60668/auth/shopify/callback",
+  "https://localhost:60668/api/auth/callback"
+]
+[webhooks]
+api_version = "2026-07"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "/webhooks/app/uninstalled"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "/webhooks/compliance"
+

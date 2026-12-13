@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  OWNER
+  STAFF
+  AGENCY
+}
+
+enum AuditActorType {
+  SYSTEM
+  USER
+  SHOPIFY
+}
+
+model User {
+  id          String           @id @default(uuid()) @db.Uuid
+  email       String?          @unique
+  displayName String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  memberships ShopMembership[]
+  sessions    ShopSession[]    @relation("SessionUser")
+  auditLogs   AuditLog[]       @relation("AuditActorUser")
+
+  @@index([createdAt])
+}
+
+model Shop {
+  id                String           @id @default(uuid()) @db.Uuid
+  shopifyDomain     String           @unique
+  shopifyShopId     String?          @unique
+  name              String?
+  currencyCode      String?
+  timezone          String?
+  installedAt       DateTime         @default(now())
+  uninstalledAt     DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  memberships       ShopMembership[]
+  sessions          ShopSession[]
+  auditLogs         AuditLog[]
+  syncCursors       SyncCursor[]
+  products          ShopifyProduct[]
+  orders            ShopifyOrder[]
+  customers         ShopifyCustomer[]
+
+  @@index([uninstalledAt])
+}
+
+model ShopMembership {
+  id        String         @id @default(uuid()) @db.Uuid
+  shopId    String         @db.Uuid
+  userId    String         @db.Uuid
+  role      MembershipRole @default(OWNER)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  shop      Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@index([userId, shopId])
+}
+
+model ShopSession {
+  id                  String    @id
+  shopId              String    @db.Uuid
+  userId              String?   @db.Uuid
+  isOnline            Boolean   @default(false)
+  accessTokenCiphertext String
+  payloadCiphertext     String
+  scopes              String
+  expiresAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  shop                Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user                User?     @relation("SessionUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, isOnline])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuditLog {
+  id            String         @id @default(uuid()) @db.Uuid
+  shopId        String         @db.Uuid
+  actorUserId   String?        @db.Uuid
+  actorType     AuditActorType
+  action        String
+  resourceType  String
+  resourceId    String?
+  requestId     String?
+  metadata      Json?
+  createdAt     DateTime       @default(now())
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  actorUser     User?          @relation("AuditActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, createdAt])
+  @@index([shopId, resourceType, resourceId])
+  @@index([requestId])
+}
+
+model SyncCursor {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  resource    String
+  cursor      String?
+  syncedAt    DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  @@unique([shopId, resource])
+}
+
+model ShopifyProduct {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  shopifyId   String
+  title       String
+  status      String
+  updatedAtShopify DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variants    ShopifyVariant[]
+  @@unique([shopId, shopifyId])
+  @@index([shopId, status])
+}
+
+model ShopifyVariant {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  productId   String   @db.Uuid
+  shopifyId   String
+  sku         String?
+  title       String
+  price       Decimal  @db.Decimal(19, 4)
+  inventoryItemId String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  product     ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  snapshots   InventorySnapshot[]
+  @@unique([shopId, shopifyId])
+  @@index([shopId, sku])
+}
+
+model ShopifyCustomer {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  shopifyId   String
+  email       String?
+  createdAtShopify DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orders      ShopifyOrder[]
+  @@unique([shopId, shopifyId])
+  @@index([shopId, email])
+}
+
+model ShopifyOrder {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  shopifyId   String
+  customerId  String?  @db.Uuid
+  currencyCode String
+  totalPrice  Decimal  @db.Decimal(19, 4)
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer    ShopifyCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  @@unique([shopId, shopifyId])
+  @@index([shopId, processedAt])
+}
+
+model InventorySnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  shopId      String   @db.Uuid
+  variantId   String   @db.Uuid
+  locationId  String?
+  available   Int
+  capturedAt  DateTime @default(now())
+  variant     ShopifyVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  @@index([shopId, variantId, capturedAt])
+}

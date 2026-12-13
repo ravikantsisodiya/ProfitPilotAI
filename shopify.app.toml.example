@@ -1,0 +1,26 @@
+name = "ProfitPilot AI"
+client_id = "REPLACE_WITH_SHOPIFY_CLIENT_ID"
+application_url = "https://REPLACE_WITH_DEPLOYED_URL"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+dev_store_url = "REPLACE_WITH_DEV_STORE.myshopify.com"
+
+[access_scopes]
+scopes = "read_products,read_inventory,read_orders"
+
+[auth]
+redirect_urls = ["https://REPLACE_WITH_DEPLOYED_URL/auth/callback"]
+
+[webhooks]
+api_version = "2026-07"
+
+[[webhooks.subscriptions]]
+topics = ["app/uninstalled"]
+uri = "/webhooks/app/uninstalled"
+
+[[webhooks.subscriptions]]
+compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+uri = "/webhooks/compliance"
+
