@@ -11,18 +11,12 @@ if (
 }
 
 const host = new URL(process.env.SHOPIFY_APP_URL || "http://localhost").hostname;
-const allowedHosts = host === "localhost" ? ["localhost"] : [host, "localhost"];
 
 const hmrConfig =
   host === "localhost"
-    ? {
-        protocol: "ws",
-        host: "localhost",
-        port: 64999,
-        clientPort: 64999,
-      }
+    ? undefined
     : {
-        protocol: "wss",
+        protocol: "wss" as const,
         host,
         port: Number(process.env.FRONTEND_PORT) || 8002,
         clientPort: 443,
@@ -30,12 +24,12 @@ const hmrConfig =
 
 export default defineConfig({
   server: {
-    allowedHosts,
+    allowedHosts: true,
     cors: {
       preflightContinue: true,
     },
     port: Number(process.env.PORT || 3000),
-    hmr: hmrConfig,
+    ...(hmrConfig ? { hmr: hmrConfig } : {}),
     fs: {
       allow: ["app", "node_modules", "../../packages", "../../node_modules"],
     },

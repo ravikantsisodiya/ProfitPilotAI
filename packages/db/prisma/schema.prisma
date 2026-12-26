@@ -19,6 +19,12 @@ enum AuditActorType {
   SHOPIFY
 }
 
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PENDING
+}
+
 model User {
   id          String           @id @default(uuid()) @db.Uuid
   email       String?          @unique
@@ -50,6 +56,10 @@ model Shop {
   products          ShopifyProduct[]
   orders            ShopifyOrder[]
   customers         ShopifyCustomer[]
+  subscription      Subscription?
+  usageRecords      UsageRecord[]
+  productCosts      ProductCost[]
+  orderLineItems    ShopifyOrderLineItem[]
 
   @@index([uninstalledAt])
 }
@@ -129,6 +139,7 @@ model ShopifyProduct {
   updatedAt   DateTime @updatedAt
   shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
   variants    ShopifyVariant[]
+  orderLineItems ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, status])
 }
@@ -146,6 +157,8 @@ model ShopifyVariant {
   updatedAt   DateTime @updatedAt
   product     ShopifyProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
   snapshots   InventorySnapshot[]
+  cost        ProductCost?
+  orderLineItems ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, sku])
 }
@@ -165,19 +178,46 @@ model ShopifyCustomer {
 }
 
 model ShopifyOrder {
-  id          String   @id @default(uuid()) @db.Uuid
-  shopId      String   @db.Uuid
-  shopifyId   String
-  customerId  String?  @db.Uuid
-  currencyCode String
-  totalPrice  Decimal  @db.Decimal(19, 4)
-  processedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  customer    ShopifyCustomer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  id                String                 @id @default(uuid()) @db.Uuid
+  shopId            String                 @db.Uuid
+  shopifyId         String
+  orderName         String?
+  financialStatus   String?
+  fulfillmentStatus String?
+  customerId        String?                @db.Uuid
+  currencyCode      String
+  totalPrice        Decimal                @db.Decimal(19, 4)
+  processedAt       DateTime?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  shop              Shop                   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer          ShopifyCustomer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lineItems         ShopifyOrderLineItem[]
   @@unique([shopId, shopifyId])
   @@index([shopId, processedAt])
+}
+
+model ShopifyOrderLineItem {
+  id               String          @id @default(uuid()) @db.Uuid
+  shopId           String          @db.Uuid
+  orderId          String          @db.Uuid
+  productId        String?         @db.Uuid
+  variantId        String?         @db.Uuid
+  shopifyProductId String?
+  shopifyVariantId String?
+  title            String
+  sku              String?
+  quantity         Int
+  unitPrice        Decimal         @db.Decimal(19, 4)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  shop             Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  order            ShopifyOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          ShopifyProduct? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant          ShopifyVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([shopId, orderId])
+  @@index([shopId, productId])
 }
 
 model InventorySnapshot {
@@ -189,4 +229,49 @@ model InventorySnapshot {
   capturedAt  DateTime @default(now())
   variant     ShopifyVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   @@index([shopId, variantId, capturedAt])
+}
+
+model Subscription {
+  id                    String             @id @default(uuid()) @db.Uuid
+  shopId                String             @unique @db.Uuid
+  planId                String             @default("FREE")
+  status                SubscriptionStatus @default(ACTIVE)
+  shopifySubscriptionId String?
+  isTest                Boolean            @default(true)
+  activatedAt           DateTime           @default(now())
+  cancelledAt           DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+  shop                  Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([planId, status])
+}
+
+model UsageRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  shopId    String   @db.Uuid
+  metric    String
+  periodKey String
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, metric, periodKey])
+  @@index([shopId, periodKey])
+}
+
+model ProductCost {
+  id                String         @id @default(uuid()) @db.Uuid
+  shopId            String         @db.Uuid
+  variantId         String         @unique @db.Uuid
+  cogs              Decimal        @db.Decimal(19, 4)
+  shippingCost      Decimal?       @db.Decimal(19, 4)
+  paymentFeePercent Decimal?       @db.Decimal(5, 2)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  shop              Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  variant           ShopifyVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, variantId])
 }
